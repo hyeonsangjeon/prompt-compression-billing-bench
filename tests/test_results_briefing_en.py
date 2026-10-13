@@ -76,26 +76,29 @@ class ResultsBriefingEnglishTests(unittest.TestCase):
             )
             with self.subTest(condition=label):
                 self.assertIn(expected_line, self.report)
-        self.assertIn("Provider-reported total input already includes cached input", self.report)
+        self.assertIn("Total API-reported input already includes cached input", self.report)
         self.assertIn("Cached input is a subset of total input", self.report)
 
     def test_conditions_limits_and_share_text_stay_bounded(self):
         protected_phrases = (
             "Terminal-Bench 2.1",
-            "26 tasks under four conditions",
-            "104 completed task runs",
-            "2026-09-16-17 UTC",
+            "the same 26 tasks run once under each of four conditions",
+            "104 fully graded runs",
+            "2026-09-16~17 UTC",
             "`gpt-5.4`",
             "`gpt-5.4-2026-03-05`",
-            "Headroom paths-only",
-            "not reconciled to an invoice",
+            "Headroom `0.36.5` path-grouping feature",
+            "not compared with actual billed charges",
             "exclude server costs",
-            "One repetition cannot establish causal compression savings, retained quality, or a product ranking.",
-            "`97,723 -> 50,824`",
-            "Cost was lower than the no-additional-compression run in 14 comparisons and higher in 9.",
-            "zero valid comparisons",
-            "zero valid records",
-            "USD 0.000007",
+            "They do not establish the effect of compression alone or savings for customer production workloads.",
+            "With one run per task and condition, ordinary run-to-run variation could not be separated from differences caused by compression.",
+            "This chart does not establish a tool ranking or whether quality was preserved.",
+            "209 changed spans decreased from 97,723 before compression to 50,824 after compression",
+            "Of the 23 runs with changed input, 14 had lower costs and 9 had higher costs.",
+            "0 valid comparisons",
+            "0 valid execution records",
+            "$0.000007",
+            "The cause of this difference was not established",
         )
         for phrase in protected_phrases:
             with self.subTest(phrase=phrase):

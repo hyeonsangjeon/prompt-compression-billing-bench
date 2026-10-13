@@ -207,6 +207,15 @@ PUBLIC_FILES = {
     "figures/briefing-ko/06-cost-difference.png", "figures/briefing-ko/06-cost-difference.svg",
     "figures/briefing-ko/07-token-cost-relationship.png", "figures/briefing-ko/07-token-cost-relationship.svg",
     "figures/briefing-ko/08-billing-components.png", "figures/briefing-ko/08-billing-components.svg",
+    "figures/briefing-en/chart-data.json",
+    "figures/briefing-en/01-changed-conditions.png", "figures/briefing-en/01-changed-conditions.svg",
+    "figures/briefing-en/02-changed-span-tokens.png", "figures/briefing-en/02-changed-span-tokens.svg",
+    "figures/briefing-en/03-quality.png", "figures/briefing-en/03-quality.svg",
+    "figures/briefing-en/04-calculated-cost.png", "figures/briefing-en/04-calculated-cost.svg",
+    "figures/briefing-en/05-incomplete-cost.png", "figures/briefing-en/05-incomplete-cost.svg",
+    "figures/briefing-en/06-cost-difference.png", "figures/briefing-en/06-cost-difference.svg",
+    "figures/briefing-en/07-token-cost-relationship.png", "figures/briefing-en/07-token-cost-relationship.svg",
+    "figures/briefing-en/08-billing-components.png", "figures/briefing-en/08-billing-components.svg",
 }
 
 TIMING_ROWS = (
