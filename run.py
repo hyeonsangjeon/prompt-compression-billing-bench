@@ -144,14 +144,16 @@ def capture_source(
     ledger_path: Path, ledger: dict, source_commit: str | None,
 ) -> tuple[dict, bytes, dict[str, bytes]]:
     source_commit = require_commit_sha(source_commit)
-    if source_git("rev-parse", "--show-toplevel").decode().strip() != str(ROOT):
+    resolved_root = ROOT.resolve()
+    toplevel = Path(source_git("rev-parse", "--show-toplevel").decode().strip())
+    if not toplevel.is_absolute() or str(toplevel.resolve()) != str(resolved_root):
         raise ValueError("Execution source must be at the Git checkout root")
     if source_git("rev-parse", "--verify", "HEAD").decode().strip() != source_commit:
         raise ValueError("Checkout HEAD differs from the designated source_commit")
     if source_git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
         raise ValueError("Execution checkout has tracked changes or untracked files; use a clean committed checkout")
     try:
-        ledger_source_path = ledger_path.resolve().relative_to(ROOT).as_posix()
+        ledger_source_path = ledger_path.resolve().relative_to(resolved_root).as_posix()
     except ValueError as exc:
         raise ValueError("Execution ledger must be inside the source checkout") from exc
     committed = committed_inputs(source_commit, ledger_source_path)

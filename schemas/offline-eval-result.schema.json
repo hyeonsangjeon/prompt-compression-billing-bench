@@ -1,0 +1,447 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Offline synthetic adapter evaluation result; never measured provider billing or live judge quality",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_type",
+    "input_kind",
+    "dataset",
+    "manifest_sha256",
+    "fixture_hashes",
+    "measurement",
+    "labels",
+    "measured_billed",
+    "judge",
+    "model_calls",
+    "conditions",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "record_type": { "const": "offline_eval_summary" },
+    "input_kind": { "const": "synthetic_fixture" },
+    "dataset": { "type": "string", "minLength": 1 },
+    "manifest_sha256": { "$ref": "#/$defs/sha" },
+    "fixture_hashes": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/relative_path" },
+      "additionalProperties": { "$ref": "#/$defs/sha" }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tokenizer",
+        "tiktoken_version",
+        "tokenizer_table_sha256",
+        "scope",
+        "units"
+      ],
+      "properties": {
+        "tokenizer": { "const": "o200k_base" },
+        "tiktoken_version": { "const": "0.14.0" },
+        "tokenizer_table_sha256": { "$ref": "#/$defs/sha" },
+        "scope": { "const": "message_content_only; no role framing, tools schema or provider billing" },
+        "units": { "$ref": "#/$defs/units" }
+      }
+    },
+    "labels": {
+      "const": {
+        "measured_local": true,
+        "measured_billed": false,
+        "synthetic": true,
+        "projected_cache_model": true
+      }
+    },
+    "measured_billed": {
+      "const": {
+        "kind": "unavailable",
+        "status": "not_measured",
+        "source": "no_provider_calls",
+        "input_tokens": null,
+        "cached_input_tokens": null,
+        "output_tokens": null,
+        "cost_usd": null,
+        "token_unit": "provider_usage_tokens",
+        "cost_unit": "USD",
+        "invoice_reconciled": false
+      }
+    },
+    "judge": {
+      "const": {
+        "kind": "unavailable",
+        "status": "not_run",
+        "score": null
+      }
+    },
+    "model_calls": { "const": 0 },
+    "conditions": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/condition_result" }
+    },
+    "artifacts": {
+      "type": "object",
+      "minProperties": 2,
+      "propertyNames": { "$ref": "#/$defs/relative_path" },
+      "additionalProperties": { "$ref": "#/$defs/sha" }
+    }
+  },
+  "$defs": {
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "relative_path": { "type": "string", "pattern": "^(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+$" },
+    "nonneg_decimal": { "type": "string", "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$" },
+    "signed_decimal": { "type": "string", "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$" },
+    "units": {
+      "const": {
+        "message_content_utf8_bytes": "UTF-8 bytes",
+        "message_content_tokens": "o200k_base tokens, message content only",
+        "candidate_utf8_bytes": "UTF-8 bytes",
+        "candidate_tokens_separately": "o200k_base tokens, each span encoded separately"
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_content_utf8_bytes",
+        "message_content_tokens",
+        "candidate_utf8_bytes",
+        "candidate_tokens_separately"
+      ],
+      "properties": {
+        "message_content_utf8_bytes": { "type": "integer", "minimum": 0 },
+        "message_content_tokens": { "type": "integer", "minimum": 0 },
+        "candidate_utf8_bytes": { "type": "integer", "minimum": 0 },
+        "candidate_tokens_separately": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "signed_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_content_utf8_bytes",
+        "message_content_tokens",
+        "candidate_utf8_bytes",
+        "candidate_tokens_separately"
+      ],
+      "properties": {
+        "message_content_utf8_bytes": { "type": "integer" },
+        "message_content_tokens": { "type": "integer" },
+        "candidate_utf8_bytes": { "type": "integer" },
+        "candidate_tokens_separately": { "type": "integer" }
+      }
+    },
+    "percentages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_content_utf8_bytes",
+        "message_content_tokens",
+        "candidate_utf8_bytes",
+        "candidate_tokens_separately"
+      ],
+      "properties": {
+        "message_content_utf8_bytes": { "type": ["number", "null"] },
+        "message_content_tokens": { "type": ["number", "null"] },
+        "candidate_utf8_bytes": { "type": ["number", "null"] },
+        "candidate_tokens_separately": { "type": ["number", "null"] }
+      }
+    },
+    "measured_local_block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "before", "after"],
+      "properties": {
+        "kind": { "const": "measured" },
+        "source": { "const": "local_utf8_and_tiktoken" },
+        "before": { "$ref": "#/$defs/counts" },
+        "after": { "$ref": "#/$defs/counts" }
+      }
+    },
+    "reductions_block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "saved", "saved_percent", "units"],
+      "properties": {
+        "kind": { "const": "calculated" },
+        "source": { "const": "measured_local.before_minus_after" },
+        "saved": { "$ref": "#/$defs/signed_counts" },
+        "saved_percent": { "$ref": "#/$defs/percentages" },
+        "units": { "$ref": "#/$defs/units" }
+      }
+    },
+    "protection_block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "status",
+        "candidate_segments",
+        "candidate_utf8_bytes",
+        "protected_segments",
+        "protected_utf8_bytes"
+      ],
+      "properties": {
+        "kind": { "const": "verification" },
+        "status": { "const": "passed" },
+        "candidate_segments": { "type": "integer", "minimum": 0 },
+        "candidate_utf8_bytes": { "type": "integer", "minimum": 0 },
+        "protected_segments": { "type": "integer", "minimum": 0 },
+        "protected_utf8_bytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "text_measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "characters", "utf8_bytes", "lines"],
+      "properties": {
+        "sha256": { "$ref": "#/$defs/sha" },
+        "characters": { "type": "integer", "minimum": 0 },
+        "utf8_bytes": { "type": "integer", "minimum": 0 },
+        "lines": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "compression_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "line_count_definition",
+        "overflow_policy",
+        "overflow_applied",
+        "discarded_suffix_artifact",
+        "worker_id",
+        "source",
+        "worker_input",
+        "output",
+        "discarded_suffix"
+      ],
+      "properties": {
+        "kind": { "const": "measured_adapter_text_boundaries" },
+        "line_count_definition": { "const": "Python_str.splitlines" },
+        "overflow_policy": { "const": "none" },
+        "overflow_applied": { "const": false },
+        "discarded_suffix_artifact": { "type": "null" },
+        "worker_id": { "type": "null" },
+        "source": { "$ref": "#/$defs/text_measurement" },
+        "worker_input": { "$ref": "#/$defs/text_measurement" },
+        "output": { "$ref": "#/$defs/text_measurement" },
+        "discarded_suffix": { "$ref": "#/$defs/text_measurement" }
+      }
+    },
+    "none_tool_reported": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "status", "headers", "metrics", "not_provider_usage"],
+      "properties": {
+        "kind": { "const": "tool_reported" },
+        "status": { "const": "not_applicable" },
+        "headers": { "type": "array", "maxItems": 0 },
+        "metrics": { "type": "array", "maxItems": 0 },
+        "not_provider_usage": { "const": true }
+      }
+    },
+    "caveman_tool_reported": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "status",
+        "not_provider_usage",
+        "mode",
+        "rules_applied",
+        "collapsed_lines",
+        "stripped_filler_count",
+        "stripped_timestamp_count"
+      ],
+      "properties": {
+        "kind": { "const": "adapter_observation" },
+        "status": { "const": "recorded" },
+        "not_provider_usage": { "const": true },
+        "mode": { "const": "telegraphic_log_v1" },
+        "rules_applied": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "collapsed_lines": { "type": "integer", "minimum": 0 },
+        "stripped_filler_count": { "type": "integer", "minimum": 0 },
+        "stripped_timestamp_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ast_prune_tool_reported": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "status",
+        "not_provider_usage",
+        "mode",
+        "parse_status",
+        "fallback_strategy",
+        "fallback_removed_lines",
+        "docstrings_stripped",
+        "functions_pruned",
+        "preserved_imports",
+        "preserved_raises",
+        "preserved_asserts"
+      ],
+      "properties": {
+        "kind": { "const": "adapter_observation" },
+        "status": { "const": "recorded" },
+        "not_provider_usage": { "const": true },
+        "mode": { "enum": ["signatures_and_errors", "strip_comments_docstrings"] },
+        "parse_status": { "enum": ["parsed_python_ast", "non_python_fallback"] },
+        "fallback_strategy": { "type": ["string", "null"] },
+        "fallback_removed_lines": { "type": "integer", "minimum": 0 },
+        "docstrings_stripped": { "type": "integer", "minimum": 0 },
+        "functions_pruned": { "type": "integer", "minimum": 0 },
+        "preserved_imports": { "type": "integer", "minimum": 0 },
+        "preserved_raises": { "type": "integer", "minimum": 0 },
+        "preserved_asserts": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "span_observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span_index", "input_sha256", "output_sha256", "tool_reported", "audit"],
+      "properties": {
+        "span_index": { "type": "integer", "minimum": 0 },
+        "input_sha256": { "$ref": "#/$defs/sha" },
+        "output_sha256": { "$ref": "#/$defs/sha" },
+        "tool_reported": {
+          "oneOf": [
+            { "$ref": "#/$defs/none_tool_reported" },
+            { "$ref": "#/$defs/caveman_tool_reported" },
+            { "$ref": "#/$defs/ast_prune_tool_reported" }
+          ]
+        },
+        "audit": { "$ref": "#/$defs/compression_audit" }
+      }
+    },
+    "request_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "path",
+        "source_sha256",
+        "transformed_canonical_sha256",
+        "protection_passed",
+        "protection",
+        "measured_local",
+        "reductions",
+        "span_observations"
+      ],
+      "properties": {
+        "record_id": { "type": "string", "minLength": 1 },
+        "path": { "$ref": "#/$defs/relative_path" },
+        "source_sha256": { "$ref": "#/$defs/sha" },
+        "transformed_canonical_sha256": { "$ref": "#/$defs/sha" },
+        "protection_passed": { "const": true },
+        "protection": { "$ref": "#/$defs/protection_block" },
+        "measured_local": { "$ref": "#/$defs/measured_local_block" },
+        "reductions": { "$ref": "#/$defs/reductions_block" },
+        "span_observations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/span_observation" }
+        }
+      }
+    },
+    "simulated_cache_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "invoice_reconciled",
+        "fixture_record_id",
+        "turn1_message_count",
+        "turn2_message_count",
+        "price_basis",
+        "turn1_prefix_tokens",
+        "turn2_input_tokens_before",
+        "turn2_input_tokens_after",
+        "lcp_tokens_before",
+        "lcp_tokens_after",
+        "lcp_lost_tokens",
+        "prefix_preserved",
+        "analytical_turn2_input_cost_before_usd",
+        "analytical_turn2_input_cost_after_usd",
+        "analytical_turn2_input_cost_delta_usd",
+        "analytical_turn2_input_cost_delta_percent",
+        "caveat"
+      ],
+      "properties": {
+        "kind": { "const": "analytical_simulation_not_provider_billing" },
+        "invoice_reconciled": { "const": false },
+        "fixture_record_id": { "type": "string", "minLength": 1 },
+        "turn1_message_count": { "type": "integer", "minimum": 1 },
+        "turn2_message_count": { "type": "integer", "minimum": 2 },
+        "price_basis": {
+          "const": {
+            "kind": "analytical_fixed_10_to_1_rates_not_provider_billing",
+            "input_per_million_usd": "2.5",
+            "cached_input_per_million_usd": "0.25",
+            "output_per_million_usd": "15"
+          }
+        },
+        "turn1_prefix_tokens": { "type": "integer", "minimum": 0 },
+        "turn2_input_tokens_before": { "type": "integer", "minimum": 0 },
+        "turn2_input_tokens_after": { "type": "integer", "minimum": 0 },
+        "lcp_tokens_before": { "type": "integer", "minimum": 0 },
+        "lcp_tokens_after": { "type": "integer", "minimum": 0 },
+        "lcp_lost_tokens": { "type": "integer", "minimum": 0 },
+        "prefix_preserved": { "type": "boolean" },
+        "analytical_turn2_input_cost_before_usd": { "$ref": "#/$defs/nonneg_decimal" },
+        "analytical_turn2_input_cost_after_usd": { "$ref": "#/$defs/nonneg_decimal" },
+        "analytical_turn2_input_cost_delta_usd": { "$ref": "#/$defs/signed_decimal" },
+        "analytical_turn2_input_cost_delta_percent": { "type": ["number", "null"] },
+        "caveat": { "type": "string", "minLength": 1 }
+      }
+    },
+    "condition_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "condition",
+        "compressor",
+        "protection_passed",
+        "protection",
+        "measured_local",
+        "reductions",
+        "requests",
+        "simulated_cache_analysis"
+      ],
+      "properties": {
+        "condition": { "enum": ["none", "caveman", "ast_prune"] },
+        "compressor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version", "binary_sha256", "options", "target"],
+          "properties": {
+            "name": { "enum": ["none", "caveman", "ast_prune"] },
+            "version": { "type": "string", "minLength": 1 },
+            "binary_sha256": { "type": "null" },
+            "options": { "type": "object" },
+            "target": { "const": "identified_log_spans" }
+          }
+        },
+        "protection_passed": { "const": true },
+        "protection": { "$ref": "#/$defs/protection_block" },
+        "measured_local": { "$ref": "#/$defs/measured_local_block" },
+        "reductions": { "$ref": "#/$defs/reductions_block" },
+        "requests": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/request_record" }
+        },
+        "simulated_cache_analysis": { "$ref": "#/$defs/simulated_cache_analysis" }
+      }
+    }
+  }
+}
