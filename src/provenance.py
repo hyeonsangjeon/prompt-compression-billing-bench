@@ -55,7 +55,8 @@ def committed_source_files(root: Path, commit: str) -> set[str]:
 
 def capture(ledger_path: Path, commit: str | None, root: Path = ROOT) -> tuple[dict, dict[str, bytes]]:
     commit = require_sha(commit)
-    if git(root, "rev-parse", "--show-toplevel").decode().strip() != str(root):
+    resolved_root = root.resolve()
+    if git(root, "rev-parse", "--show-toplevel").decode().strip() != str(resolved_root):
         raise ValueError("Execution must use the source checkout root")
     if git(root, "cat-file", "-t", commit).strip() != b"commit":
         raise ValueError("Designated SHA is not a commit")
@@ -75,7 +76,7 @@ def capture(ledger_path: Path, commit: str | None, root: Path = ROOT) -> tuple[d
     ledger_origin = "external_snapshot"
     ledger_source_path = None
     try:
-        relative = ledger_path.resolve().relative_to(root).as_posix()
+        relative = ledger_path.resolve().relative_to(resolved_root).as_posix()
     except ValueError:
         relative = None
     if relative and git(root, "ls-files", "--", relative).strip():

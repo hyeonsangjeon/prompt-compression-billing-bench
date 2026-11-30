@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import hashlib
@@ -620,9 +621,580 @@ class LLMLingua2Compressor:
             raise
 
 
+CAVEMAN_MODES = ("telegraphic_log_v1",)
+CAVEMAN_OPTION_KEYS = frozenset({
+    "mode",
+    "collapse_repeats",
+    "strip_filler_words",
+    "strip_repeated_timestamps",
+})
+AST_PRUNE_MODES = ("signatures_and_errors", "strip_comments_docstrings")
+AST_PRUNE_OPTION_KEYS = frozenset({"mode", "keep_docstrings", "prune_bodies"})
+
+_ISO_TIMESTAMP_PREFIX_RE = re.compile(
+    r"^\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\]?\s*"
+)
+_CODE_LINE_RE = re.compile(
+    r"^(?:"
+    r"\s*(?:def |async def |class |import |from \S+ import |return\b|raise\b|assert\b|"
+    r"elif\b|else:|try:|except\b|finally:|with |async with |for |async for |while |@|>>>|"
+    r"Traceback \(most recent call last\):|File \")"
+    r"|(?: {4,}|\t).*(?:[=(){}\[\]:]|->|::)"
+    r")"
+)
+_PROTECTED_SPAN_RE = re.compile(
+    r"(`[^`]+`"
+    r"|\"(?:\\.|[^\"\\])*\""
+    r"|(?<![A-Za-z])'(?:\\.|[^'\\])*'"
+    r"|https?://\S+"
+    r"|\b[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.:+-]+)+"
+    r"|\b[A-Za-z0-9_.-]+=[A-Za-z0-9_.:/+-]+"
+    r"|\b[A-Za-z_][A-Za-z0-9_]*(?:_[A-Za-z0-9_]+)+\b"
+    r"|\b[A-Z]{2,}[A-Z0-9_-]*\d+[A-Z0-9_-]*\b"
+    r"|\b\d+(?:\.\d+)*(?:[A-Za-z%]+)?\b)"
+)
+_FILLER_PHRASE_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])(?:"
+    r"please note that|kindly note that|please be advised that|"
+    r"it is worth noting that|as you can see|as mentioned earlier|"
+    r"just to clarify|for your information|it looks like|it seems like|"
+    r"it appears that|at this point in time|as a matter of fact|"
+    r"in the meantime|going forward|just wanted to let you know that|"
+    r"we are currently in the process of|is currently in the process of|"
+    r"currently in the process of|we are currently|thank you for your patience|"
+    r"thanks for waiting|by the way|in addition to that|"
+    r"with that being said|that being said|on the other hand|needless to say"
+    r")(?![A-Za-z0-9_./:-])\s*,?",
+    re.IGNORECASE,
+)
+_FILLER_WORD_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])(?:"
+    r"please|kindly|actually|basically|essentially|literally|simply|"
+    r"really|very|quite|rather|just|obviously|clearly|apparently|"
+    r"generally|typically|normally|usually|currently|previously|"
+    r"successfully|furthermore|moreover|additionally|however|therefore|"
+    r"nonetheless|meanwhile|accordingly|consequently|definitely|"
+    r"certainly|probably|perhaps|maybe|hopefully|honestly|frankly|"
+    r"surely|indeed|anyway|anyways|okay|the|an"
+    r")(?![A-Za-z0-9_./:-])",
+    re.IGNORECASE,
+)
+_ARTICLE_A_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])(?:a(?![A-Za-z0-9_./:-])|A(?=\s+[a-z]))"
+)
+_IN_ORDER_TO_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])in order to(?![A-Za-z0-9_./:-])",
+    re.IGNORECASE,
+)
+
+
+def _validate_caveman_options(raw_options: dict | None) -> dict:
+    options = raw_options if raw_options is not None else {}
+    if not isinstance(options, dict):
+        raise CompressorError("caveman options must be a JSON object")
+    unknown = set(options) - CAVEMAN_OPTION_KEYS
+    if unknown:
+        raise CompressorError(f"Unsupported caveman options: {', '.join(sorted(unknown))}")
+    mode = options.get("mode", "telegraphic_log_v1")
+    if mode not in CAVEMAN_MODES:
+        raise CompressorError(f"Unsupported caveman mode: {mode}")
+    resolved = {
+        "mode": mode,
+        "collapse_repeats": options.get("collapse_repeats", True),
+        "strip_filler_words": options.get("strip_filler_words", True),
+        "strip_repeated_timestamps": options.get("strip_repeated_timestamps", True),
+    }
+    for key in ("collapse_repeats", "strip_filler_words", "strip_repeated_timestamps"):
+        if type(resolved[key]) is not bool:
+            raise CompressorError(f"caveman option {key} must be a boolean")
+    return resolved
+
+
+def _strip_fillers_from_prose(segment: str) -> tuple[str, int]:
+    count = 0
+
+    def _replace_with_space(match: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        return " "
+
+    def _replace_in_order_to(match: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        return "to"
+
+    updated = _FILLER_PHRASE_RE.sub(_replace_with_space, segment)
+    updated = _IN_ORDER_TO_RE.sub(_replace_in_order_to, updated)
+    updated = _FILLER_WORD_RE.sub(_replace_with_space, updated)
+    updated = _ARTICLE_A_RE.sub(_replace_with_space, updated)
+    return updated, count
+
+
+def _strip_fillers_from_line(line: str) -> tuple[str, int]:
+    if not line.strip() or _CODE_LINE_RE.match(line):
+        return line, 0
+    leading_len = len(line) - len(line.lstrip(" \t"))
+    leading = line[:leading_len]
+    body = line[leading_len:]
+    parts = _PROTECTED_SPAN_RE.split(body)
+    total_removed = 0
+    rebuilt: list[str] = []
+    for index, part in enumerate(parts):
+        if index % 2 == 1:
+            rebuilt.append(part)
+        else:
+            cleaned, removed = _strip_fillers_from_prose(part)
+            total_removed += removed
+            rebuilt.append(cleaned)
+    joined = "".join(rebuilt)
+    if total_removed > 0:
+        joined = re.sub(r"[ \t]{2,}", " ", joined)
+        joined = re.sub(r"\s+([,.;:!?])", r"\1", joined)
+        joined = re.sub(r":\s*,+\s*", ": ", joined)
+        joined = re.sub(r"^[,;]\s*", "", joined.lstrip(" \t"))
+    return leading + joined, total_removed
+
+
+class CavemanProtocolCompressor:
+    """Deterministic telegraphic/caveman-style pure-Python stdlib compressor."""
+
+    def __init__(self, specification: dict | None = None, artifacts: Path | None = None):
+        spec = specification or {}
+        self.options = _validate_caveman_options(spec.get("options"))
+        version = spec.get("version", "stdlib-1.0.0")
+        self.metadata = {
+            "name": "caveman",
+            "version": version,
+            "binary_sha256": None,
+            "options": dict(self.options),
+        }
+
+    def compress(self, text: str) -> CompressionResult:
+        started = time.monotonic()
+        rules_applied: list[str] = []
+        stripped_timestamp_count = 0
+        stripped_filler_count = 0
+        collapsed_lines = 0
+
+        if not text:
+            transformed = ""
+        else:
+            trailing_newline = text.endswith("\n")
+            lines = text.splitlines()
+
+            if self.options["strip_repeated_timestamps"]:
+                timestamp_hits = [
+                    bool(_ISO_TIMESTAMP_PREFIX_RE.match(line)) for line in lines
+                ]
+                if sum(timestamp_hits) >= 2:
+                    new_lines: list[str] = []
+                    for line, has_ts in zip(lines, timestamp_hits, strict=True):
+                        if has_ts:
+                            new_lines.append(_ISO_TIMESTAMP_PREFIX_RE.sub("", line, count=1))
+                            stripped_timestamp_count += 1
+                        else:
+                            new_lines.append(line)
+                    lines = new_lines
+                    rules_applied.append("strip_repeated_timestamps")
+
+            if self.options["strip_filler_words"]:
+                updated_lines: list[str] = []
+                for line in lines:
+                    was_nonempty = bool(line.strip())
+                    cleaned, removed = _strip_fillers_from_line(line)
+                    stripped_filler_count += removed
+                    if was_nonempty and not cleaned.strip():
+                        continue
+                    updated_lines.append(cleaned)
+                if stripped_filler_count > 0:
+                    rules_applied.append("strip_filler_words")
+                lines = updated_lines
+
+            normalized: list[str] = []
+            ws_changed = False
+            prev_blank = False
+            for line in lines:
+                stripped_right = line.rstrip(" \t")
+                if not stripped_right:
+                    if not prev_blank:
+                        normalized.append("")
+                        prev_blank = True
+                    else:
+                        ws_changed = True
+                    if stripped_right != line:
+                        ws_changed = True
+                    continue
+                prev_blank = False
+                if _CODE_LINE_RE.match(stripped_right):
+                    candidate_line = stripped_right
+                else:
+                    leading_len = len(stripped_right) - len(stripped_right.lstrip(" \t"))
+                    leading = stripped_right[:leading_len]
+                    body = stripped_right[leading_len:]
+                    parts = _PROTECTED_SPAN_RE.split(body)
+                    for index in range(0, len(parts), 2):
+                        parts[index] = re.sub(r"[ \t]{2,}", " ", parts[index])
+                    candidate_line = leading + "".join(parts).strip(" \t")
+                if candidate_line != line:
+                    ws_changed = True
+                normalized.append(candidate_line)
+            if ws_changed:
+                rules_applied.append("normalize_whitespace")
+            lines = normalized
+
+            if self.options["collapse_repeats"]:
+                collapsed: list[str] = []
+                index = 0
+                total = len(lines)
+                while index < total:
+                    current = lines[index]
+                    if not current.strip():
+                        collapsed.append(current)
+                        index += 1
+                        continue
+                    run_end = index + 1
+                    while run_end < total and lines[run_end] == current:
+                        run_end += 1
+                    run_length = run_end - index
+                    if run_length >= 2:
+                        collapsed.append(f"{current} (x{run_length})")
+                        collapsed_lines += run_length - 1
+                    else:
+                        collapsed.append(current)
+                    index = run_end
+                if collapsed_lines > 0:
+                    rules_applied.append("collapse_repeats")
+                lines = collapsed
+
+            transformed = "\n".join(lines)
+            if trailing_newline and transformed:
+                transformed += "\n"
+
+        elapsed = time.monotonic() - started
+        observation = {
+            "kind": "adapter_observation",
+            "status": "recorded",
+            "not_provider_usage": True,
+            "mode": self.options["mode"],
+            "rules_applied": rules_applied,
+            "collapsed_lines": collapsed_lines,
+            "stripped_filler_count": stripped_filler_count,
+            "stripped_timestamp_count": stripped_timestamp_count,
+        }
+        return CompressionResult(
+            text=transformed,
+            tool_reported=observation,
+            telemetry={
+                "serialization_wait_seconds": 0.0,
+                "adapter_execution_seconds": elapsed,
+                "worker_inference_seconds": None,
+            },
+            audit=compression_audit(text, text, transformed),
+        )
+
+    def close(self) -> None:
+        return
+
+
+def _validate_ast_prune_options(raw_options: dict | None) -> dict:
+    options = raw_options if raw_options is not None else {}
+    if not isinstance(options, dict):
+        raise CompressorError("ast_prune options must be a JSON object")
+    unknown = set(options) - AST_PRUNE_OPTION_KEYS
+    if unknown:
+        raise CompressorError(f"Unsupported ast_prune options: {', '.join(sorted(unknown))}")
+    mode = options.get("mode", "signatures_and_errors")
+    if mode not in AST_PRUNE_MODES:
+        raise CompressorError(f"Unsupported ast_prune mode: {mode}")
+    keep_docstrings = options.get("keep_docstrings", False)
+    prune_bodies = options.get("prune_bodies", mode == "signatures_and_errors")
+    if type(keep_docstrings) is not bool:
+        raise CompressorError("ast_prune option keep_docstrings must be a boolean")
+    if type(prune_bodies) is not bool:
+        raise CompressorError("ast_prune option prune_bodies must be a boolean")
+    return {
+        "mode": mode,
+        "keep_docstrings": keep_docstrings,
+        "prune_bodies": prune_bodies,
+    }
+
+
+def _is_docstring_stmt(stmt: ast.stmt) -> bool:
+    return (
+        isinstance(stmt, ast.Expr)
+        and isinstance(stmt.value, ast.Constant)
+        and isinstance(stmt.value.value, str)
+    )
+
+
+def _is_ellipsis_stmt(stmt: ast.stmt) -> bool:
+    return (
+        isinstance(stmt, ast.Expr)
+        and isinstance(stmt.value, ast.Constant)
+        and stmt.value.value is Ellipsis
+    )
+
+
+def _collect_error_stmts(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    collected: list[ast.stmt] = []
+    for stmt in stmts:
+        if isinstance(stmt, (ast.Raise, ast.Assert)):
+            collected.append(stmt)
+        elif isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While)):
+            collected.extend(_collect_error_stmts(stmt.body))
+            collected.extend(_collect_error_stmts(stmt.orelse))
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            collected.extend(_collect_error_stmts(stmt.body))
+        elif isinstance(stmt, ast.Try):
+            collected.extend(_collect_error_stmts(stmt.body))
+            for handler in stmt.handlers:
+                collected.extend(_collect_error_stmts(handler.body))
+            collected.extend(_collect_error_stmts(stmt.orelse))
+            collected.extend(_collect_error_stmts(stmt.finalbody))
+        elif hasattr(ast, "TryStar") and isinstance(stmt, ast.TryStar):
+            collected.extend(_collect_error_stmts(stmt.body))
+            for handler in stmt.handlers:
+                collected.extend(_collect_error_stmts(handler.body))
+            collected.extend(_collect_error_stmts(stmt.orelse))
+            collected.extend(_collect_error_stmts(stmt.finalbody))
+        elif hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+            for case in stmt.cases:
+                collected.extend(_collect_error_stmts(case.body))
+    return collected
+
+
+class _AstPruner:
+    def __init__(self, *, keep_docstrings: bool, prune_bodies: bool):
+        self.keep_docstrings = keep_docstrings
+        self.prune_bodies = prune_bodies
+        self.docstrings_stripped = 0
+        self.functions_pruned = 0
+
+    def prune_module(self, module: ast.Module) -> ast.Module:
+        body = list(module.body)
+        if not self.keep_docstrings and body and _is_docstring_stmt(body[0]):
+            body = body[1:]
+            self.docstrings_stripped += 1
+        module.body = self._transform_stmt_list(body)
+        return module
+
+    def _transform_stmt_list(self, stmts: list[ast.stmt]) -> list[ast.stmt]:
+        transformed: list[ast.stmt] = []
+        for stmt in stmts:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                transformed.append(self._prune_function(stmt))
+            elif isinstance(stmt, ast.ClassDef):
+                transformed.append(self._prune_class(stmt))
+            else:
+                self._transform_nested_blocks(stmt)
+                transformed.append(stmt)
+        return transformed
+
+    def _transform_nested_blocks(self, stmt: ast.stmt) -> None:
+        if isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While)):
+            stmt.body = self._transform_stmt_list(stmt.body)
+            stmt.orelse = self._transform_stmt_list(stmt.orelse)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            stmt.body = self._transform_stmt_list(stmt.body)
+        elif isinstance(stmt, ast.Try):
+            stmt.body = self._transform_stmt_list(stmt.body)
+            for handler in stmt.handlers:
+                handler.body = self._transform_stmt_list(handler.body)
+            stmt.orelse = self._transform_stmt_list(stmt.orelse)
+            stmt.finalbody = self._transform_stmt_list(stmt.finalbody)
+        elif hasattr(ast, "TryStar") and isinstance(stmt, ast.TryStar):
+            stmt.body = self._transform_stmt_list(stmt.body)
+            for handler in stmt.handlers:
+                handler.body = self._transform_stmt_list(handler.body)
+            stmt.orelse = self._transform_stmt_list(stmt.orelse)
+            stmt.finalbody = self._transform_stmt_list(stmt.finalbody)
+        elif hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+            for case in stmt.cases:
+                case.body = self._transform_stmt_list(case.body)
+
+    def _prune_class(self, node: ast.ClassDef) -> ast.ClassDef:
+        body = list(node.body)
+        if not self.keep_docstrings and body and _is_docstring_stmt(body[0]):
+            body = body[1:]
+            self.docstrings_stripped += 1
+        node.body = self._transform_stmt_list(body)
+        if not node.body:
+            node.body = [ast.Expr(value=ast.Constant(value=...))]
+        return node
+
+    def _prune_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef):
+        body = list(node.body)
+        kept: list[ast.stmt] = []
+        if body and _is_docstring_stmt(body[0]):
+            if self.keep_docstrings:
+                kept.append(body[0])
+            else:
+                self.docstrings_stripped += 1
+            body = body[1:]
+
+        if not self.prune_bodies:
+            kept.extend(self._transform_stmt_list(body))
+            if not kept:
+                kept = [ast.Expr(value=ast.Constant(value=...))]
+            node.body = kept
+            return node
+
+        pruned_any = False
+        placeholders: list[ast.stmt] = []
+        for stmt in body:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Raise, ast.Assert)):
+                kept.append(stmt)
+            elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                kept.append(self._prune_function(stmt))
+            elif isinstance(stmt, ast.ClassDef):
+                kept.append(self._prune_class(stmt))
+            elif _is_ellipsis_stmt(stmt) or isinstance(stmt, ast.Pass):
+                placeholders.append(stmt)
+            else:
+                pruned_any = True
+                kept.extend(_collect_error_stmts([stmt]))
+
+        if pruned_any:
+            kept.append(ast.Expr(value=ast.Constant(value=...)))
+            self.functions_pruned += 1
+        elif placeholders:
+            kept.extend(placeholders)
+
+        if not kept:
+            kept = [ast.Expr(value=ast.Constant(value=...))]
+        node.body = kept
+        return node
+
+
+def _non_python_structural_fallback(text: str) -> tuple[str, int]:
+    if not text:
+        return "", 0
+    trailing_newline = text.endswith("\n")
+    lines = text.splitlines()
+    kept: list[str] = []
+    removed = 0
+    for line in lines:
+        is_blank = not line.strip()
+        is_comment = line.lstrip().startswith("#")
+        if kept:
+            prev = kept[-1]
+            if is_blank and not prev.strip():
+                removed += 1
+                continue
+            if is_comment and prev == line:
+                removed += 1
+                continue
+        kept.append(line)
+    output = "\n".join(kept)
+    if trailing_newline and output:
+        output += "\n"
+    return output, removed
+
+
+class AstPruningCompressor:
+    """Deterministic Python stdlib AST compressor with honest non-Python fallback."""
+
+    def __init__(self, specification: dict | None = None, artifacts: Path | None = None):
+        spec = specification or {}
+        self.options = _validate_ast_prune_options(spec.get("options"))
+        version = spec.get("version", "stdlib-1.0.0")
+        self.metadata = {
+            "name": "ast_prune",
+            "version": version,
+            "binary_sha256": None,
+            "options": dict(self.options),
+        }
+
+    def compress(self, text: str) -> CompressionResult:
+        started = time.monotonic()
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError, TypeError):
+            transformed, removed_lines = _non_python_structural_fallback(text)
+            elapsed = time.monotonic() - started
+            observation = {
+                "kind": "adapter_observation",
+                "status": "recorded",
+                "not_provider_usage": True,
+                "mode": self.options["mode"],
+                "parse_status": "non_python_fallback",
+                "fallback_strategy": "dedupe_consecutive_blank_and_hash_comment_lines",
+                "fallback_removed_lines": removed_lines,
+                "docstrings_stripped": 0,
+                "functions_pruned": 0,
+                "preserved_imports": 0,
+                "preserved_raises": 0,
+                "preserved_asserts": 0,
+            }
+            return CompressionResult(
+                text=transformed,
+                tool_reported=observation,
+                telemetry={
+                    "serialization_wait_seconds": 0.0,
+                    "adapter_execution_seconds": elapsed,
+                    "worker_inference_seconds": None,
+                },
+                audit=compression_audit(text, text, transformed),
+            )
+
+        pruner = _AstPruner(
+            keep_docstrings=self.options["keep_docstrings"],
+            prune_bodies=self.options["prune_bodies"],
+        )
+        pruned_tree = pruner.prune_module(tree)
+        ast.fix_missing_locations(pruned_tree)
+        transformed = ast.unparse(pruned_tree)
+        if text.endswith("\n") and transformed:
+            transformed += "\n"
+
+        preserved_imports = sum(
+            1 for node in ast.walk(pruned_tree) if isinstance(node, (ast.Import, ast.ImportFrom))
+        )
+        preserved_raises = sum(
+            1 for node in ast.walk(pruned_tree) if isinstance(node, ast.Raise)
+        )
+        preserved_asserts = sum(
+            1 for node in ast.walk(pruned_tree) if isinstance(node, ast.Assert)
+        )
+        elapsed = time.monotonic() - started
+        observation = {
+            "kind": "adapter_observation",
+            "status": "recorded",
+            "not_provider_usage": True,
+            "mode": self.options["mode"],
+            "parse_status": "parsed_python_ast",
+            "fallback_strategy": None,
+            "fallback_removed_lines": 0,
+            "docstrings_stripped": pruner.docstrings_stripped,
+            "functions_pruned": pruner.functions_pruned,
+            "preserved_imports": preserved_imports,
+            "preserved_raises": preserved_raises,
+            "preserved_asserts": preserved_asserts,
+        }
+        return CompressionResult(
+            text=transformed,
+            tool_reported=observation,
+            telemetry={
+                "serialization_wait_seconds": 0.0,
+                "adapter_execution_seconds": elapsed,
+                "worker_inference_seconds": None,
+            },
+            audit=compression_audit(text, text, transformed),
+        )
+
+    def close(self) -> None:
+        return
+
+
 def check_compressor_artifacts(configuration: dict, name: str) -> None:
     specification = configuration["tools"][name]
     if name == "none":
+        return
+    if name == "caveman":
+        _validate_caveman_options(specification.get("options"))
+        return
+    if name == "ast_prune":
+        _validate_ast_prune_options(specification.get("options"))
         return
     if name == "squeez":
         binary = environment_path(specification["binary_env"])
@@ -666,6 +1238,8 @@ def make_compressor(configuration: dict, artifacts: Path) -> Compressor:
         "squeez": SqueezCompressor,
         "headroom": HeadroomPathsCompressor,
         "llmlingua2": LLMLingua2Compressor,
+        "caveman": CavemanProtocolCompressor,
+        "ast_prune": AstPruningCompressor,
     }
     name = configuration["name"]
     if name not in factories:

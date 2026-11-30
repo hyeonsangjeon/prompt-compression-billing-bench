@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "dataset": "offline-eval-synthetic-v1",
+  "kind": "synthetic_fixture",
+  "selection": "synthetic_fixture",
+  "retransmitted_history": true,
+  "classification_source_sha256": "7c51b9c6dfb79d8a3113860260d16c8bdeffe9b2b159d0641e2e712a16b34c0a",
+  "requests": [
+    {
+      "record_id": "offline-0000-build-log",
+      "task": "offline-eval-build-log",
+      "historical_run": "synthetic-offline-0000",
+      "sequence": 1,
+      "path": "requests/0000-build-log.json",
+      "sha256": "0dbff0fc6f314873211f4518739b54f1e47f2e63127af9879c7fffd125b7ba4b",
+      "segments": [
+        {
+          "message_index": 0,
+          "char_start": 0,
+          "char_end": 167,
+          "utf8_bytes": 167,
+          "sha256": "6064badc4139af9b1887520bc053770c41b32679eef1fe4d31f3e4380fe34e85",
+          "category": "task_instruction",
+          "candidate": false
+        },
+        {
+          "message_index": 1,
+          "char_start": 0,
+          "char_end": 142,
+          "utf8_bytes": 142,
+          "sha256": "3adb8c4f754b5acd701a04c5b5ff80b335434890a0f107d1a672e7d7c5988dde",
+          "category": "code",
+          "candidate": false
+        },
+        {
+          "message_index": 2,
+          "char_start": 0,
+          "char_end": 1589,
+          "utf8_bytes": 1589,
+          "sha256": "80978e2bc915e059cbeb2f7fa96e180c50c81d2da9ba02d679b525b067ab64d6",
+          "category": "log",
+          "candidate": true
+        }
+      ]
+    },
+    {
+      "record_id": "offline-0001-python-context",
+      "task": "offline-eval-python-context",
+      "historical_run": "synthetic-offline-0001",
+      "sequence": 1,
+      "path": "requests/0001-python-context.json",
+      "sha256": "356bcfb88ab08ee5e23c407a7daa169ac0e36de806772c1f4ebd09395d78db1a",
+      "segments": [
+        {
+          "message_index": 0,
+          "char_start": 0,
+          "char_end": 201,
+          "utf8_bytes": 201,
+          "sha256": "669cc34db06cc200ee0a12c9f602bb8bf1f723675a2cbe468518371fc54b44f1",
+          "category": "task_instruction",
+          "candidate": false
+        },
+        {
+          "message_index": 1,
+          "char_start": 0,
+          "char_end": 102,
+          "utf8_bytes": 102,
+          "sha256": "a1a081b46dd554b6802d10f9d138f01add4a56b94893e418c3869eff6d33d862",
+          "category": "code",
+          "candidate": false
+        },
+        {
+          "message_index": 2,
+          "char_start": 0,
+          "char_end": 4027,
+          "utf8_bytes": 4027,
+          "sha256": "0ddeae494c4bf28955ffe563ffac547f923feb908b0a0a2697f865af96bc56a1",
+          "category": "log",
+          "candidate": true
+        }
+      ]
+    },
+    {
+      "record_id": "offline-0002-multi-turn-cache-prefix",
+      "task": "offline-eval-multi-turn-cache-prefix",
+      "historical_run": "synthetic-offline-0002",
+      "sequence": 2,
+      "path": "requests/0002-multi-turn-cache-prefix.json",
+      "sha256": "5663dd939c61f41a8498961ba294ce8ba06c4dc07f61bbf5154981bbe589aff1",
+      "segments": [
+        {
+          "message_index": 0,
+          "char_start": 0,
+          "char_end": 283,
+          "utf8_bytes": 283,
+          "sha256": "ff70612f90afa913fb974a7895fa0574bf2ecd1619e8d481bf6ef9aa4fcf0343",
+          "category": "task_instruction",
+          "candidate": false
+        },
+        {
+          "message_index": 1,
+          "char_start": 0,
+          "char_end": 3742,
+          "utf8_bytes": 3742,
+          "sha256": "4b937b6a3b5b2aaf2b1697775671537c71757b289bb741a66a853b88d5cbf9d4",
+          "category": "log",
+          "candidate": true
+        },
+        {
+          "message_index": 2,
+          "char_start": 0,
+          "char_end": 186,
+          "utf8_bytes": 186,
+          "sha256": "b8f3bf6487b1e820499cb88cb12072548b704355ad4d7ca983ded085f349f865",
+          "category": "assistant_summary",
+          "candidate": false
+        },
+        {
+          "message_index": 3,
+          "char_start": 0,
+          "char_end": 140,
+          "utf8_bytes": 140,
+          "sha256": "3bddc10ac6bb84d26acc98b690f12274d9a05e88197c2ad2192d5e2e4cf0c659",
+          "category": "task_instruction",
+          "candidate": false
+        },
+        {
+          "message_index": 3,
+          "char_start": 140,
+          "char_end": 592,
+          "utf8_bytes": 452,
+          "sha256": "719a8b916355b578b0559a6f2f0d9f7fd19abe928c359f56dbb8839218feb25f",
+          "category": "log",
+          "candidate": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "telemetry-export-contract.schema.json",
+  "title": "Offline telemetry export contracts for OTLP/JSON traces and Langfuse batch ingestion",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/otlp_export"
+    },
+    {
+      "$ref": "#/$defs/langfuse_export"
+    }
+  ],
+  "$defs": {
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "not": {
+        "const": "00000000000000000000000000000000"
+      }
+    },
+    "span_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "not": {
+        "const": "0000000000000000"
+      }
+    },
+    "langfuse_event_id": {
+      "type": "string",
+      "pattern": "^lf-[0-9a-f]{24}$"
+    },
+    "unix_nano_string": {
+      "type": "string",
+      "pattern": "^[0-9]{1,20}$"
+    },
+    "utc_timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$"
+    },
+    "evidence_kind": {
+      "type": "string",
+      "enum": [
+        "synthetic_offline_local",
+        "measured_first_study_aggregate"
+      ]
+    },
+    "source_kind": {
+      "type": "string",
+      "enum": [
+        "offline-eval",
+        "first-study-aggregate"
+      ]
+    },
+    "any_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "stringValue": {
+          "type": "string"
+        },
+        "boolValue": {
+          "type": "boolean"
+        },
+        "intValue": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+$"
+            }
+          ]
+        },
+        "doubleValue": {
+          "type": "number"
+        },
+        "arrayValue": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "values"
+          ],
+          "properties": {
+            "values": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/any_value"
+              }
+            }
+          }
+        }
+      }
+    },
+    "key_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "$ref": "#/$defs/any_value"
+        }
+      }
+    },
+    "otlp_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code"
+      ],
+      "properties": {
+        "code": {
+          "type": "integer",
+          "enum": [
+            0,
+            1,
+            2
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "otlp_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key_value"
+          }
+        }
+      }
+    },
+    "otlp_span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "traceId",
+        "spanId",
+        "name",
+        "kind",
+        "startTimeUnixNano",
+        "endTimeUnixNano",
+        "attributes",
+        "status"
+      ],
+      "properties": {
+        "traceId": {
+          "$ref": "#/$defs/trace_id"
+        },
+        "spanId": {
+          "$ref": "#/$defs/span_id"
+        },
+        "parentSpanId": {
+          "$ref": "#/$defs/span_id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "startTimeUnixNano": {
+          "$ref": "#/$defs/unix_nano_string"
+        },
+        "endTimeUnixNano": {
+          "$ref": "#/$defs/unix_nano_string"
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key_value"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/otlp_status"
+        }
+      }
+    },
+    "otlp_resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attributes"
+      ],
+      "properties": {
+        "attributes": {
+          "type": "array",
+          "minItems": 4,
+          "items": {
+            "$ref": "#/$defs/key_value"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "value"
+                ],
+                "properties": {
+                  "key": {
+                    "const": "service.name"
+                  },
+                  "value": {
+                    "type": "object",
+                    "required": [
+                      "stringValue"
+                    ],
+                    "properties": {
+                      "stringValue": {
+                        "const": "prompt-compression-billing-bench"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "value"
+                ],
+                "properties": {
+                  "key": {
+                    "const": "bench.evidence.kind"
+                  },
+                  "value": {
+                    "type": "object",
+                    "required": [
+                      "stringValue"
+                    ],
+                    "properties": {
+                      "stringValue": {
+                        "$ref": "#/$defs/evidence_kind"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "value"
+                ],
+                "properties": {
+                  "key": {
+                    "const": "bench.billing.measured"
+                  },
+                  "value": {
+                    "type": "object",
+                    "required": [
+                      "boolValue"
+                    ],
+                    "properties": {
+                      "boolValue": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "value"
+                ],
+                "properties": {
+                  "key": {
+                    "const": "bench.cost.invoice_reconciled"
+                  },
+                  "value": {
+                    "type": "object",
+                    "required": [
+                      "boolValue"
+                    ],
+                    "properties": {
+                      "boolValue": {
+                        "const": false
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "not": {
+                "contains": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "value"
+                  ],
+                  "properties": {
+                    "key": {
+                      "const": "bench.cost.invoice_reconciled"
+                    },
+                    "value": {
+                      "type": "object",
+                      "required": [
+                        "boolValue"
+                      ],
+                      "properties": {
+                        "boolValue": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "contains": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "value"
+                  ],
+                  "properties": {
+                    "key": {
+                      "const": "bench.evidence.kind"
+                    },
+                    "value": {
+                      "type": "object",
+                      "required": [
+                        "stringValue"
+                      ],
+                      "properties": {
+                        "stringValue": {
+                          "const": "synthetic_offline_local"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "properties": {
+                        "key": {
+                          "const": "bench.billing.measured"
+                        },
+                        "value": {
+                          "type": "object",
+                          "required": [
+                            "boolValue"
+                          ],
+                          "properties": {
+                            "boolValue": {
+                              "const": false
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "contains": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "value"
+                        ],
+                        "properties": {
+                          "key": {
+                            "const": "bench.billing.measured"
+                          },
+                          "value": {
+                            "type": "object",
+                            "required": [
+                              "boolValue"
+                            ],
+                            "properties": {
+                              "boolValue": {
+                                "const": true
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "if": {
+                "contains": {
+                  "type": "object",
+                  "required": [
+                    "key",
+                    "value"
+                  ],
+                  "properties": {
+                    "key": {
+                      "const": "bench.evidence.kind"
+                    },
+                    "value": {
+                      "type": "object",
+                      "required": [
+                        "stringValue"
+                      ],
+                      "properties": {
+                        "stringValue": {
+                          "const": "measured_first_study_aggregate"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "properties": {
+                        "key": {
+                          "const": "bench.billing.measured"
+                        },
+                        "value": {
+                          "type": "object",
+                          "required": [
+                            "boolValue"
+                          ],
+                          "properties": {
+                            "boolValue": {
+                              "const": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "not": {
+                      "contains": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "value"
+                        ],
+                        "properties": {
+                          "key": {
+                            "const": "bench.billing.measured"
+                          },
+                          "value": {
+                            "type": "object",
+                            "required": [
+                              "boolValue"
+                            ],
+                            "properties": {
+                              "boolValue": {
+                                "const": false
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "otlp_scope_spans": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "spans"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/otlp_scope"
+        },
+        "spans": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/otlp_span"
+          }
+        },
+        "schemaUrl": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "otlp_resource_spans": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource",
+        "scopeSpans"
+      ],
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/otlp_resource"
+        },
+        "scopeSpans": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/otlp_scope_spans"
+          }
+        },
+        "schemaUrl": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "otlp_export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resourceSpans"
+      ],
+      "properties": {
+        "resourceSpans": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/otlp_resource_spans"
+          }
+        }
+      }
+    },
+    "langfuse_metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_kind",
+        "measured_billed",
+        "invoice_reconciled",
+        "synthetic",
+        "contains_raw_prompts"
+      ],
+      "properties": {
+        "source_kind": {
+          "$ref": "#/$defs/source_kind"
+        },
+        "measured_billed": {
+          "type": "boolean"
+        },
+        "invoice_reconciled": {
+          "const": false
+        },
+        "synthetic": {
+          "type": "boolean"
+        },
+        "contains_raw_prompts": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source_kind": {
+                "const": "offline-eval"
+              }
+            },
+            "required": [
+              "source_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "measured_billed": {
+                "const": false
+              },
+              "synthetic": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_kind": {
+                "const": "first-study-aggregate"
+              }
+            },
+            "required": [
+              "source_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "measured_billed": {
+                "const": true
+              },
+              "synthetic": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "langfuse_trace_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "timestamp",
+        "metadata",
+        "tags"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/trace_id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timestamp": {
+          "$ref": "#/$defs/utc_timestamp"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "tags": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "release": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "langfuse_span_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "traceId",
+        "name",
+        "startTime",
+        "endTime",
+        "metadata"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/span_id"
+        },
+        "traceId": {
+          "$ref": "#/$defs/trace_id"
+        },
+        "parentObservationId": {
+          "$ref": "#/$defs/span_id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "startTime": {
+          "$ref": "#/$defs/utc_timestamp"
+        },
+        "endTime": {
+          "$ref": "#/$defs/utc_timestamp"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "DEBUG",
+            "DEFAULT",
+            "WARNING",
+            "ERROR"
+          ]
+        },
+        "statusMessage": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "langfuse_generation_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "traceId",
+        "name",
+        "startTime",
+        "endTime",
+        "usageDetails",
+        "costDetails",
+        "metadata"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/span_id"
+        },
+        "traceId": {
+          "$ref": "#/$defs/trace_id"
+        },
+        "parentObservationId": {
+          "$ref": "#/$defs/span_id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "startTime": {
+          "$ref": "#/$defs/utc_timestamp"
+        },
+        "endTime": {
+          "$ref": "#/$defs/utc_timestamp"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usageDetails": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "cache_read_input_tokens",
+            "output"
+          ],
+          "properties": {
+            "input": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cache_read_input_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "output": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "costDetails": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "calculated_usd"
+          ],
+          "properties": {
+            "calculated_usd": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "DEBUG",
+            "DEFAULT",
+            "WARNING",
+            "ERROR"
+          ]
+        },
+        "statusMessage": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      }
+    },
+    "langfuse_score_body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "traceId",
+        "name",
+        "value",
+        "dataType"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/langfuse_event_id"
+        },
+        "traceId": {
+          "$ref": "#/$defs/trace_id"
+        },
+        "observationId": {
+          "$ref": "#/$defs/span_id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": [
+            "number",
+            "boolean"
+          ]
+        },
+        "dataType": {
+          "type": "string",
+          "enum": [
+            "NUMERIC",
+            "BOOLEAN"
+          ]
+        },
+        "comment": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "dataType": {
+                "const": "NUMERIC"
+              }
+            },
+            "required": [
+              "dataType"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "dataType": {
+                "const": "BOOLEAN"
+              }
+            },
+            "required": [
+              "dataType"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "enum": [
+                  0,
+                  1,
+                  false,
+                  true
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "langfuse_batch_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "timestamp",
+        "body"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/langfuse_event_id"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "trace-create",
+            "span-create",
+            "generation-create",
+            "score-create"
+          ]
+        },
+        "timestamp": {
+          "$ref": "#/$defs/utc_timestamp"
+        },
+        "body": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "trace-create"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "#/$defs/langfuse_trace_body"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "span-create"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "#/$defs/langfuse_span_body"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "generation-create"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "#/$defs/langfuse_generation_body"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "score-create"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "$ref": "#/$defs/langfuse_score_body"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "langfuse_export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "export_format",
+        "metadata",
+        "batch"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "export_format": {
+          "const": "langfuse_batch_v1"
+        },
+        "metadata": {
+          "$ref": "#/$defs/langfuse_metadata"
+        },
+        "batch": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/langfuse_batch_event"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "metadata": {
+                "properties": {
+                  "source_kind": {
+                    "const": "offline-eval"
+                  }
+                },
+                "required": [
+                  "source_kind"
+                ]
+              }
+            },
+            "required": [
+              "metadata"
+            ]
+          },
+          "then": {
+            "properties": {
+              "batch": {
+                "items": {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "trace-create",
+                        "span-create",
+                        "score-create"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

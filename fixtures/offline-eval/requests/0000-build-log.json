@@ -1,0 +1,19 @@
+{
+  "model": "not-called-synthetic-fixture",
+  "temperature": 0,
+  "reasoning_effort": "none",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Synthetic offline evaluation fixture 0000. Diagnose the link failure using the protected code reference and the build log observation. No live model call is performed."
+    },
+    {
+      "role": "assistant",
+      "content": "def check_link_exit(exit_code: int, symbol: str) -> None:\n    if exit_code != 0:\n        raise RuntimeError(f'ERR_LINK_502 missing {symbol}')\n"
+    },
+    {
+      "role": "user",
+      "content": "[2026-03-10T08:15:01Z] INFO: Please note that we are currently basically starting the build_worker_pool stage for src/service/builder.py.\n[2026-03-10T08:15:02Z] INFO: Compiling object unit link_stage_v2 for src/service/builder.py\n[2026-03-10T08:15:03Z] INFO: Compiling object unit link_stage_v2 for src/service/builder.py\n[2026-03-10T08:15:04Z] INFO: Compiling object unit link_stage_v2 for src/service/builder.py\n[2026-03-10T08:15:05Z] INFO: Compiling object unit link_stage_v2 for src/service/builder.py\n[2026-03-10T08:15:06Z] INFO: Compiling object unit link_stage_v2 for src/service/builder.py\n[2026-03-10T08:15:07Z] INFO: Compiling object unit link_stage_v2 for src/service/builder.py\n[2026-03-10T08:15:08Z] WARN: It appears that the cache entry for artifact_42 actually missed and will basically rebuild in order to verify checksum=0x9f12.\n[2026-03-10T08:15:09Z] INFO: Linking target binary in src/service/builder.py:142 (elapsed=312ms)\n[2026-03-10T08:15:10Z] INFO: Linking target binary in src/service/builder.py:142 (elapsed=312ms)\n[2026-03-10T08:15:11Z] INFO: Linking target binary in src/service/builder.py:142 (elapsed=312ms)\n[2026-03-10T08:15:12Z] INFO: Linking target binary in src/service/builder.py:142 (elapsed=312ms)\n[2026-03-10T08:15:13Z] ERROR: ERR_LINK_502 unresolved symbol `compute_digest_v2` at src/service/builder.py:142 (exit=1)\n[2026-03-10T08:15:14Z] INFO: Please be advised that the test runner in tests/test_builder.py:57 simply halted with code=E409.\n[2026-03-10T08:15:15Z] INFO: Thank you for your patience, build_worker_pool cleanup completed with status=1.\n"
+    }
+  ]
+}
